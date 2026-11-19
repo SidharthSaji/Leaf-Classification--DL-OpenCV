@@ -1,17 +1,17 @@
-# pip install numpy opencv-python==5.0.0.93 tensorflow==2.20.0 streamlit scikit-image
 import json
+import os
 
 import cv2
 import numpy as np
 import streamlit as st
 from skimage.transform import resize
-from keras.models import load_model
+from tensorflow.keras.models import load_model
 
 MODEL_PATH = "leaf_classifier.keras"
 CLASSES_PATH = "class_names.json"
 IMG_SIZE = 224
 
-st.set_page_config(page_title="Coffee Leaf Classifier", page_icon="🌿", layout="centered")
+st.set_page_config(page_title="Coffee Leaf Classifier", page_icon="🍃", layout="centered")
 
 # ------------------------------------------------------------------ styling
 st.markdown(
@@ -47,7 +47,7 @@ st.markdown(
 st.markdown(
     """
     <div class="hero">
-        <h1>🌿 Coffee Leaf Classifier</h1>
+        <h1>🍃 Coffee Leaf Classifier</h1>
         <p>Upload a leaf image, snap a photo, or go live with your webcam to get an instant prediction.</p>
     </div>
     """,
@@ -77,6 +77,7 @@ def pretty(name):
 
 
 def preprocess(rgb):
+    """Same as training: skimage resize to 224x224 -> floats in 0-1."""
     img = resize(rgb, (IMG_SIZE, IMG_SIZE))
     return np.expand_dims(img.astype("float32"), axis=0)
 
@@ -137,9 +138,16 @@ with st.sidebar:
     st.caption("Tip: use a clear, close-up photo of a single leaf for best results.")
 
 # ------------------------------------------------------------------ tabs
-tab_upload, tab_snap, tab_live = st.tabs(["📁 Upload", "📸 Take photo", "🎥 Live webcam"])
+mode = st.radio(
+    "Mode",
+    ["📁 Upload", "📸 Take photo", "🎥 Live webcam"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
+# Only the selected mode is rendered, so the browser camera (Take photo)
+# is released before OpenCV opens it (Live webcam).
 
-with tab_upload:
+if mode == "📁 Upload":
     file = st.file_uploader("Upload a leaf image", type=["jpg", "jpeg", "png"])
     if file:
         rgb = decode_bytes(file.getvalue())
@@ -149,21 +157,24 @@ with tab_upload:
             st.image(rgb, caption="Uploaded image", use_container_width=True)
             show_result(rgb)
 
-with tab_snap:
+if mode == "📸 Take photo":
     shot = st.camera_input("Take a picture of a leaf")
     if shot:
         rgb = decode_bytes(shot.getvalue())
         if rgb is not None:
             show_result(rgb)
 
-with tab_live:
+if mode == "🎥 Live webcam":
     st.caption("Runs on the computer hosting this app, so it works when you launch Streamlit locally.")
     run = st.toggle("Start live camera", value=False)
     frame_slot = st.empty()
     info_slot = st.empty()
 
     if run:
-        cap = cv2.VideoCapture(int(cam_index))
+        if os.name == "nt":  # Windows: DirectShow opens the camera more reliably
+            cap = cv2.VideoCapture(int(cam_index), cv2.CAP_DSHOW)
+        else:
+            cap = cv2.VideoCapture(int(cam_index))
         if not cap.isOpened():
             st.error("Could not open the camera. Check permissions or change the camera index in the sidebar.")
         else:
